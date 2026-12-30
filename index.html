@@ -834,7 +834,14 @@ async function startGame() {
     }
   };
 
-  worker.onerror = error => showGameError('Worker error', error.message);
+  worker.onerror = error => {
+    console.error('Worker error:', error);
+    const locationInfo = error.filename ? ` (${error.filename}:${error.lineno || 0}:${error.colno || 0})` : '';
+    const detail = error.message
+      ? `${error.message}${locationInfo}`
+      : `Failed to load or initialize ./recomp/web/game-worker.js?v=${v}${locationInfo}. Check the Network tab for failed requests (404, blocked by COEP/CORS, or missing worker imports).`;
+    showGameError('Worker error', detail);
+  };
 }
 
 for (const [button, dialog, render] of [
@@ -872,6 +879,5 @@ if (window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined') {
   loadingSubtext.textContent = 'Activating cross-origin isolation service worker and reloading…';
 }
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"2f2786b1d48a4d59af07aa64f110fbff","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
