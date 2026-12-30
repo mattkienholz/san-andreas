@@ -826,8 +826,39 @@ async function startGame() {
       }
       if (stop) {
         audio.stop();
+        console.error('Game stopped:', data);
+        const lines = [stop.message ?? stop.detail ?? JSON.stringify(stop)];
+        const meta = [];
+        if (stop.kind) meta.push(`Kind: ${stop.kind}`);
+        if (stop.thread !== undefined) meta.push(`Thread: ${stop.thread}`);
+        if (stop.api) meta.push(`API: ${typeof stop.api === 'string' ? stop.api : `${stop.api.dll}!${stop.api.name}`}`);
+        if (meta.length) lines.push(meta.join(' | '));
+        if (data.game?.loop) lines.push(`Loop state: ${data.game.loop.state}`);
+        if (data.files?.length) lines.push(`Last files: ${data.files.join(', ')}`);
+        if (data.pack) {
+          const p = data.pack;
+          lines.push(`Pack: fetched=${p.fetched ?? 0}, errors=${p.errors ?? 0}${p.lastError ? ` (${p.lastError})` : ''}`);
+        }
+        if (data.cache) {
+          const c = data.cache;
+          lines.push(`Cache: on=${c.on}${c.why ? ` (${c.why})` : ''}, diskHits=${c.diskHits ?? 0}`);
+        }
+        if (Array.isArray(data.threads) && data.threads.length) {
+          const tLines = data.threads.map(t => {
+            const flags = [];
+            if (!t.started) flags.push('not-started');
+            if (t.finished) flags.push('finished');
+            if (t.suspended) flags.push('suspended');
+            const parts = [`#${t.id ?? '?'} (${t.start ?? '?'}) calls=${t.calls ?? 0} ${t.runMs ?? 0}ms`];
+            if (flags.length) parts.push(`[${flags.join(',')}]`);
+            if (t.blocked) parts.push(`blocked="${t.blocked}"`);
+            if (t.last) parts.push(`last=${t.last}`);
+            return parts.join(' ');
+          });
+          lines.push(`Threads:\n${tLines.join('\n')}`);
+        }
         showGameError(stop.kind === 'jspi-unavailable' ? 'Browser update required' : 'Game stopped',
-          stop.message ?? stop.detail ?? JSON.stringify(stop));
+          lines.join('\n'));
       }
     } else if (data.type === 'save-file' && saves) {
       const write = (data.bytes ? saves.put(data.key, data.bytes) : saves.remove(data.key)).catch(e => console.error('Save error:', e));
