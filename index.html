@@ -1,10 +1,17 @@
 <!doctype html>
-<html lang="en"><script>(function(){try{if(window.__nfAudioHook)return;var AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.AudioNode)return;window.__nfAudioHook=true;window.__nfAudioStreams=window.__nfAudioStreams||[];var ensureTap=function(c){if(!c.__nfTap){c.__nfTap=c.createMediaStreamDestination();window.__nfAudioStreams.push(c.__nfTap.stream);}return c.__nfTap;};var oc=window.AudioNode.prototype.connect;window.AudioNode.prototype.connect=function(d){var r=oc.apply(this,arguments);try{var c=this.context;if(c&&d===c.destination)oc.call(this,ensureTap(c));}catch(e){}return r;};var wrap=function(C){var P=function(){var c=Reflect.construct(C,arguments,P);try{ensureTap(c);}catch(e){}return c;};P.prototype=C.prototype;return P;};if(window.AudioContext)window.AudioContext=wrap(window.AudioContext);if(window.webkitAudioContext)window.webkitAudioContext=wrap(window.webkitAudioContext);}catch(e){}})();</script>
-<head><script>(function(){try{if(window.__nfAudioHook)return;var AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.AudioNode)return;window.__nfAudioHook=true;window.__nfAudioStreams=window.__nfAudioStreams||[];var ensureTap=function(c){if(!c.__nfTap){c.__nfTap=c.createMediaStreamDestination();window.__nfAudioStreams.push(c.__nfTap.stream);}return c.__nfTap;};var oc=window.AudioNode.prototype.connect;window.AudioNode.prototype.connect=function(d){var r=oc.apply(this,arguments);try{var c=this.context;if(c&&d===c.destination)oc.call(this,ensureTap(c));}catch(e){}return r;};var wrap=function(C){var P=function(){var c=Reflect.construct(C,arguments,P);try{ensureTap(c);}catch(e){}return c;};P.prototype=C.prototype;return P;};if(window.AudioContext)window.AudioContext=wrap(window.AudioContext);if(window.webkitAudioContext)window.webkitAudioContext=wrap(window.webkitAudioContext);}catch(e){}})();</script>
-<script>window.APP_VERSION = "1.0.6";</script>
+<html lang="en">
+<head>
 <meta charset="utf-8">
+<script src="./coi-serviceworker.js"></script>
+<script>(function(){try{if(window.__nfAudioHook)return;var AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.AudioNode)return;window.__nfAudioHook=true;window.__nfAudioStreams=window.__nfAudioStreams||[];var ensureTap=function(c){if(!c.__nfTap){c.__nfTap=c.createMediaStreamDestination();window.__nfAudioStreams.push(c.__nfTap.stream);}return c.__nfTap;};var oc=window.AudioNode.prototype.connect;window.AudioNode.prototype.connect=function(d){var r=oc.apply(this,arguments);try{var c=this.context;if(c&&d===c.destination)oc.call(this,ensureTap(c));}catch(e){}return r;};var wrap=function(C){var P=function(){var c=Reflect.construct(C,arguments,P);try{ensureTap(c);}catch(e){}return c;};P.prototype=C.prototype;return P;};if(window.AudioContext)window.AudioContext=wrap(window.AudioContext);if(window.webkitAudioContext)window.webkitAudioContext=wrap(window.webkitAudioContext);}catch(e){}})();</script>
+<script>window.APP_VERSION = "1.0.6";</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>SAWeb</title>
+<meta name="description" content="Browser-based GTA San Andreas runtime with save and mod managers.">
+<meta property="og:title" content="SAWeb">
+<meta property="og:description" content="Browser-based GTA San Andreas runtime with save and mod managers.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
     color-scheme: dark;
@@ -231,9 +238,6 @@
 
 <script type="module">
 const v = window.APP_VERSION || "1.0.0";
-const {KEY_CODES, RING, EV} = await import(`./recomp/web/keys.js?v=${v}`);
-const {startPads, hasTouch} = await import(`./recomp/web/pad.js?v=${v}`);
-const {createAudioOutput} = await import(`./recomp/web/audio-output.js?v=${v}`);
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -252,6 +256,10 @@ function showGameError(title, message) {
   $('btn-retry').hidden = false;
   statusOverlay.hidden = false;
 }
+
+window.addEventListener('coi-error', (e) => {
+  showGameError('Cross-origin isolation failed', e.detail || 'Could not enable SharedArrayBuffer.');
+});
 
 const USER_FILES = 'c:\\users\\player\\documents\\gta san andreas user files\\';
 const saves = await openSaves();
@@ -617,7 +625,11 @@ modFileInput?.addEventListener('change', async () => {
   renderModsUI();
 });
 
-function startGame() {
+async function startGame() {
+  const {KEY_CODES, RING, EV} = await import(`./recomp/web/keys.js?v=${v}`);
+  const {startPads, hasTouch} = await import(`./recomp/web/pad.js?v=${v}`);
+  const {createAudioOutput} = await import(`./recomp/web/audio-output.js?v=${v}`);
+
   const canvas = $('screen');
   const view = document.createElement('canvas');
   const shown = view.getContext('bitmaprenderer');
@@ -837,10 +849,27 @@ for (const [button, dialog, render] of [
 }
 
 $('btn-retry').addEventListener('click', () => location.reload());
-try {
-  startGame();
-} catch (error) {
-  showGameError('Couldn’t start the game', error.message);
+
+if (window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined') {
+  try {
+    await startGame();
+  } catch (error) {
+    showGameError('Couldn’t start the game', error.message);
+  }
+} else if (window.__coiError) {
+  showGameError('Cross-origin isolation failed', window.__coiError);
+} else if (!window.isSecureContext) {
+  showGameError('Secure context required', 'SharedArrayBuffer requires HTTPS or localhost.');
+} else if (!('serviceWorker' in navigator)) {
+  showGameError('Browser update required', 'Service Workers are required to enable SharedArrayBuffer.');
+} else if (window.__coiReloaded) {
+  showGameError(
+    'SharedArrayBuffer unavailable',
+    'Cross-origin isolation did not activate after reloading. Ensure coi-serviceworker.js is served at the site root and this page is not inside a restricted iframe.'
+  );
+} else {
+  $('loading-title').textContent = 'Enabling SharedArrayBuffer…';
+  loadingSubtext.textContent = 'Activating cross-origin isolation service worker and reloading…';
 }
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"2f2786b1d48a4d59af07aa64f110fbff","r":1,"spa":2}' crossorigin="anonymous"></script>
