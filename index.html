@@ -6,6 +6,7 @@
 <script>(function(){try{if(window.__nfAudioHook)return;var AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.AudioNode)return;window.__nfAudioHook=true;window.__nfAudioStreams=window.__nfAudioStreams||[];var ensureTap=function(c){if(!c.__nfTap){c.__nfTap=c.createMediaStreamDestination();window.__nfAudioStreams.push(c.__nfTap.stream);}return c.__nfTap;};var oc=window.AudioNode.prototype.connect;window.AudioNode.prototype.connect=function(d){var r=oc.apply(this,arguments);try{var c=this.context;if(c&&d===c.destination)oc.call(this,ensureTap(c));}catch(e){}return r;};var wrap=function(C){var P=function(){var c=Reflect.construct(C,arguments,P);try{ensureTap(c);}catch(e){}return c;};P.prototype=C.prototype;return P;};if(window.AudioContext)window.AudioContext=wrap(window.AudioContext);if(window.webkitAudioContext)window.webkitAudioContext=wrap(window.webkitAudioContext);}catch(e){}})();</script>
 <script>window.APP_VERSION = "1.0.6";</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
 <title>SAWeb</title>
 <meta name="description" content="Browser-based GTA San Andreas runtime with save and mod managers.">
 <meta property="og:title" content="SAWeb">
@@ -834,13 +835,79 @@ async function startGame() {
     }
   };
 
+  async function diagnoseWorkerFailure(error) {
+    const workerPath = `./recomp/web/game-worker.js?v=${v}`;
+    const lines = [];
+    const locationInfo = error.filename ? ` (${error.filename}:${error.lineno || 0}:${error.colno || 0})` : '';
+    if (error.message) lines.push(`${error.message}${locationInfo}`);
+    lines.push(`crossOriginIsolated: ${window.crossOriginIsolated}, SharedArrayBuffer: ${typeof SharedArrayBuffer}`);
+    lines.push(`SW controller: ${navigator.serviceWorker?.controller?.scriptURL || 'none'}`);
+
+    try {
+      const workerUrl = new URL(workerPath, location.href);
+      const res = await fetch(workerUrl.href, { cache: 'no-store' });
+      const ct = res.headers.get('content-type') || 'none';
+      const coep = res.headers.get('cross-origin-embedder-policy') || 'none';
+      const corp = res.headers.get('cross-origin-resource-policy') || 'none';
+      lines.push(`game-worker.js: HTTP ${res.status} (${ct})`);
+      lines.push(`Headers: COEP=${coep}, CORP=${corp}`);
+      if (res.ok && /javascript|ecmascript/i.test(ct)) {
+        const src = await res.text();
+        const importRe = /(?:import|export)\s+(?:[^'"()]*?\s+from\s+)?['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+        const specs = new Set();
+        let match;
+        while ((match = importRe.exec(src)) !== null) {
+          const spec = match[1] || match[2];
+          if (spec) specs.add(spec);
+        }
+        const broken = [];
+        for (const spec of specs) {
+          try {
+            const depUrl = new URL(spec, workerUrl);
+            if (depUrl.origin !== location.origin) {
+              broken.push(`${spec} (cross-origin: ${depUrl.origin})`);
+              continue;
+            }
+            const depRes = await fetch(depUrl.href, { method: 'HEAD', cache: 'no-store' });
+            if (!depRes.ok) {
+              broken.push(`${spec} -> HTTP ${depRes.status}`);
+            } else {
+              const depCt = depRes.headers.get('content-type') || 'none';
+              if (!/javascript|ecmascript|wasm/i.test(depCt)) {
+                broken.push(`${spec} -> unexpected Content-Type: ${depCt}`);
+              }
+            }
+          } catch (depErr) {
+            broken.push(`${spec} -> fetch failed (${depErr?.message || depErr})`);
+          }
+        }
+        if (broken.length) {
+          lines.push(`Broken/suspicious imports:\n${broken.join('\n')}`);
+        } else {
+          lines.push(`Checked ${specs.size} static import(s): all returned OK.`);
+        }
+      }
+    } catch (diagErr) {
+      lines.push(`Could not fetch game-worker.js: ${diagErr?.message || diagErr}`);
+    }
+    return lines.join('\n');
+  }
+
   worker.onerror = error => {
     console.error('Worker error:', error);
     const locationInfo = error.filename ? ` (${error.filename}:${error.lineno || 0}:${error.colno || 0})` : '';
-    const detail = error.message
-      ? `${error.message}${locationInfo}`
-      : `Failed to load or initialize ./recomp/web/game-worker.js?v=${v}${locationInfo}. Check the Network tab for failed requests (404, blocked by COEP/CORS, or missing worker imports).`;
-    showGameError('Worker error', detail);
+    const initial = error.message
+      ? `${error.message}${locationInfo}\nInspecting worker…`
+      : `Failed to load or initialize ./recomp/web/game-worker.js?v=${v}${locationInfo}.\nInspecting worker…`;
+    showGameError('Worker error', initial);
+    void diagnoseWorkerFailure(error).then(report => {
+      console.error('Worker diagnostic:\n' + report);
+      showGameError('Worker error', report);
+    });
+  };
+  worker.onmessageerror = error => {
+    console.error('Worker message error:', error);
+    showGameError('Worker error', 'Failed to deserialize a message from the game worker.');
   };
 }
 

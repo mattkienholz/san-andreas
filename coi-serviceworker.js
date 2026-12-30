@@ -11,6 +11,7 @@ if (typeof window === 'undefined') {
     }
   });
   self.addEventListener("fetch", function (e) {
+    if (!/^https?:/i.test(e.request.url)) return;
     if (e.request.cache === "only-if-cached" && e.request.mode !== "same-origin") return;
     e.respondWith(
       fetch(e.request).then((res) => {
@@ -60,7 +61,7 @@ if (typeof window === 'undefined') {
       window.location.reload();
     };
 
-    navigator.serviceWorker.register(scriptUrl).then((registration) => {
+    navigator.serviceWorker.register(scriptUrl, { updateViaCache: "none" }).then((registration) => {
       registration.addEventListener("updatefound", () => {
         const installing = registration.installing;
         if (!installing) return;
