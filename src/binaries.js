@@ -2,7 +2,7 @@
 // (pack/manifest.json) is the same; otherwise fetched and kept for the next time (older versions removed). Used by the game
 // worker, and by the launcher's worker to fetch them while the person is still typing a name (warmBinaries).
 export const BIN_CACHE = 'sa-bin';
-export const WASM_URL = new URL('../wasm.wasm', import.meta.url).href;
+export const WASM_URL = new URL('../gta_sa.wasm-1696334e', import.meta.url).href;
 export const EXE_URL = new URL('../sanwindows-executable.exe', import.meta.url).href;
 const keyFor = (url, version) => {
   const key = new URL(url, self.location.origin);
